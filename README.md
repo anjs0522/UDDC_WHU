@@ -1,5 +1,7 @@
 # UDUC float PPP prototype
 
+jsan0522@whu.edu.cn
+
 A small, standalone C11 implementation of a unified single-/dual-frequency
 undifferenced uncombined (UDUC) GNSS PPP filter.  It is a simplified prototype
 inspired by the UDUC design in LOONG-POS.
