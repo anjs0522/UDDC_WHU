@@ -1,0 +1,64 @@
+# 双频静态 PPP。用非差非组合观测估计电离层，选填 IONEX 可逐历元加约束。
+# 文件路径均为填写示例，运行前请替换为实际文件。相对路径以本配置所在目录为准。
+# 绝对路径也可用，例如 "D:/GNSS/2024/albh2750.24o"。路径中请避开 #。
+
+# 输入和输出
+obs = "../data/albh2750.24o"       # RINEX 3 观测文件，须含所选频点的码和相位。
+sp3 = "../data/precise.sp3"        # 精密轨道，须覆盖处理时段和卫星发射时刻。
+clk = "../data/precise.clk"        # 和 SP3 同分析中心、同系列的精密钟差。
+nav = "../data/brdm2750.24p"       # RINEX 3 广播星历，供卫星健康检查和可选回退使用。
+atx = "../data/igs20.atx"          # ANTEX 天线文件，坐标框架应与精密产品一致。
+osb = ""                         # 选填。填写与 CLK 匹配的 OSB，例如 "../data/bias.BIA"。
+gim = ""                         # 无约束时留空。有约束时填写 "../data/ionosphere.INX" 等实际路径。
+out = "../result/dual_frequency.pos"  # 输出 RTKLIB 风格的 ECEF .pos。扩展名改为 .csv 可输出诊断表。
+
+# 星座与频点
+systems = GPS       # 启用的星座用空格分隔。可填 GPS、GAL、BDS、GLO，例如 GPS GAL BDS。
+ref_system = GPS    # 接收机钟差基准星座，只填一个，应在 systems 中。例如仅用北斗时填 BDS。
+gps_bands = 1 2     # 每个已启用星座填两个不同编号，空格分隔。GPS 的 1=L1、2=L2、5=L5。
+gal_bands = 1 5     # Galileo 的 1=E1、5=E5a、7=E5b、6=E6、8=E5。
+bds_bands = 2 6     # 北斗的 2=B1I、6=B3I、1=B1C、5=B2a、9=B2 系列（程序编号）。
+glo_bands = 1 2     # GLONASS 的 1=G1、2=G2、3=G3。G1/G2 需要观测文件头中的频率通道号。
+
+# 电离层约束
+use_gim_iono = 1         # 1 允许使用 GIM 约束，0 关闭。gim 留空时为双频无 GIM 基线。
+gim_iono_sigma_m = 2.0   # 第一频点的斜向延迟约束标准差（m）。数值越小，约束越强。
+
+# 可选参考坐标，用于计算 ENU 偏差和 RMS。两项都未提供时，结果的 ENU 列留空。
+snx = ""            # 例如 "../data/igs_reference.snx"。按 RINEX MARKER NAME 的前四字符匹配测站。
+# 可手填 ECEF X Y Z（m）。与有效 snx 同时填写时，优先用 SINEX；读取失败时用手填坐标。
+# ref_xyz = -2341333.1604 -3539049.5404 4745791.2363
+
+# 常用设置
+min_elev_deg = 7.0  # 卫星最低仰角（度）。例如填 10.0 可提高截止仰角。
+verbose = 1         # 0 静默，1 历元摘要，2 逐观测残差，3 加印天线改正明细。
+
+# 进阶设置。示例值均为程序默认值，去掉行首 # 可修改。
+# code_sigma_m = 0.6                 # 伪距观测标准差（m）。
+# phase_sigma_m = 0.01               # 载波相位观测标准差（m）。
+# pos_sigma_m = 30.0                 # 接收机初始位置标准差（m）。
+# clock_sigma_m = 100.0              # 单历元接收机钟差标准差（m）。
+# isb_init_sigma_m = 10.0            # 星座间偏差初始标准差（m）。
+# isb_process_sigma_mpsqrt = 0.01    # 星座间偏差随机游走强度（m/√s）。
+# zwd_guess_m = 0.15                 # 天顶湿延迟初值（m）。
+# zwd_init_sigma_m = 0.5             # 天顶湿延迟初始标准差（m）。
+# zwd_process_sigma_mpsqrt = 0.005   # 天顶湿延迟随机游走强度（m/√s）。
+# iono_init_sigma_m = 10.0           # 斜向电离层延迟状态初始标准差（m）。
+# iono_process_sigma_mpsqrt = 0.1    # 斜向电离层延迟随机游走强度（m/√s）。
+# amb_init_sigma_m = 30.0            # 载波浮点模糊度初始标准差（m）。
+# ifb_init_sigma_m = 100.0           # 接收机频间码偏差初始标准差（m）。
+# bds_delta_init_sigma_m = 30.0      # BDS-2 相对钟差偏差初始标准差（m）。
+# bds_delta_process_sigma_mpsqrt = 0.01  # BDS-2 相对钟差偏差随机游走强度（m/√s）。
+# arc_gap_sec = 60.0                 # 同一信号中断超过此秒数时重启相位弧段。
+# iono_reset_gap_sec = 300.0         # 卫星中断超过此秒数时重置电离层状态。
+# gf_slip_m = 0.1                    # 双频几何无关相位组合的周跳阈值（m）。
+# doppler_slip_cycles = 15.0         # 多普勒与历元间相位变化的周跳阈值（周）。
+# use_lli = 1                       # 1 使用 RINEX 失锁指示，0 关闭这项检查。
+# reset_iono_on_slip = 0              # 0 保留电离层估计，1 在检测到周跳时重置电离层。
+# gate_sigma = 0.0                  # 新息筛选阈值（标准差倍数），0 关闭。
+# require_code_osb = 0               # 1 仅使用有码 OSB 的观测，0 允许缺少 OSB。
+# exclude_bds_geo = 1                # 1 排除北斗 GEO 卫星，0 允许使用。
+# use_atx = 1                       # 1 应用天线模型，0 关闭天线改正。仍需提供 ATX。
+# atx_missing_zero = 1              # 缺少天线标定时，1 用零改正，0 跳过受影响频点。
+# nav_health_check = 1              # 1 剔除广播星历标为不健康的卫星，0 关闭检查。
+# nav_fallback = 0                  # 精密产品缺失时，0 跳过卫星，1 尝试广播星历和钟差。
