@@ -321,16 +321,16 @@ void uduc_config_defaults(uduc_config_t *cfg) {
 
     cfg->min_elev_deg = 7.0;
     cfg->code_sigma_m = 0.6;
-    cfg->phase_sigma_m = 0.01;
+    cfg->phase_sigma_m = 0.003;
     cfg->pos_sigma_m = 30.0;
     cfg->clock_sigma_m = 100.0;
     cfg->isb_init_sigma_m = 10.0;
     cfg->isb_process_sigma_mpsqrt = 0.01;
     cfg->zwd_guess_m = 0.15;
     cfg->zwd_init_sigma_m = 0.5;
-    cfg->zwd_process_sigma_mpsqrt = 0.005;
+    cfg->zwd_process_sigma_mpsqrt = 1.0e-4;
     cfg->iono_init_sigma_m = 10.0;
-    cfg->iono_process_sigma_mpsqrt = 0.1;
+    cfg->iono_process_sigma_mpsqrt = 0.005;
     cfg->amb_init_sigma_m = 30.0;
     cfg->ifb_init_sigma_m = 100.0;
     cfg->arc_gap_sec = 60.0;

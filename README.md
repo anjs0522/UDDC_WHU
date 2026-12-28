@@ -267,13 +267,13 @@ Common keys:
 | `snx` | empty | optional SINEX station coordinates from `SOLUTION/ESTIMATE`. Matched by the first four characters of the RINEX `MARKER NAME`. |
 | `ref_xyz` | unset | optional reference ECEF X Y Z (m). Used if no SINEX position was supplied or usable. Initial position comes from the RINEX header. |
 | `min_elev_deg` | `7.0` | elevation mask (deg) |
-| `code_sigma_m`, `phase_sigma_m` | `0.6`, `0.01` | observation sigmas (m) |
+| `code_sigma_m`, `phase_sigma_m` | `0.6`, `0.003` | observation sigmas (m) |
 | `pos_sigma_m`, `clock_sigma_m` | `30`, `100` | position/epoch clock priors (m) |
 | `isb_init_sigma_m`, `isb_process_sigma_mpsqrt` | `10`, `0.01` | ISB prior/random-walk sigma (m, m/sqrt(s)) |
 | `bds_delta_init_sigma_m`, `bds_delta_process_sigma_mpsqrt` | `30`, `0.01` | BDS-2 delta prior/process sigma |
 | `exclude_bds_geo` | `1` | exclude BDS GEO PRN 1..5 and 59..62 |
-| `zwd_guess_m`, `zwd_init_sigma_m`, `zwd_process_sigma_mpsqrt` | `0.15`, `0.5`, `0.005` | ZWD state |
-| `iono_init_sigma_m`, `iono_process_sigma_mpsqrt` | `10`, `0.1` | per-satellite slant ionosphere state |
+| `zwd_guess_m`, `zwd_init_sigma_m`, `zwd_process_sigma_mpsqrt` | `0.15`, `0.5`, `0.0001` | ZWD state |
+| `iono_init_sigma_m`, `iono_process_sigma_mpsqrt` | `10`, `0.005` | per-satellite slant ionosphere state (scaled by mapping function) |
 | `amb_init_sigma_m` | `30` | ambiguity prior sigma (m) |
 | `ifb_init_sigma_m` | `100` | code IFB prior sigma for third+ band |
 | `arc_gap_sec`, `iono_reset_gap_sec` | `60`, `300` | new-arc and iono reset gaps (s) |

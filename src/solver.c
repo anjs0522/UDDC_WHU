@@ -54,6 +54,7 @@ typedef struct {
     double last_time;
     int iono_seen[UDUC_MAX_SATS];
     double iono_time[UDUC_MAX_SATS];
+    double sat_phw[UDUC_MAX_SATS]; /* continuous phase wind-up per satellite, cycles */
     int code_rows;
     int phase_rows;
     int rejected_rows;
@@ -153,10 +154,18 @@ static void cross3(const double a[3], const double b[3], double out[3]) {
     out[2] = a[0] * b[1] - a[1] * b[0];
 }
 
-/* Low-precision geocentric Sun vector in ECEF (Meeus mean longitude + equation
- * of centre).  Used only to build the IGS nominal satellite body axes for the
- * antenna PCO/PCV model; sub-arcminute accuracy is sufficient. */
-static void sun_ecef(double time_gps, double sun[3]) {
+static double dot3(const double a[3], const double b[3]) {
+    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+}
+
+static double norm3(const double a[3]) {
+    return sqrt(dot3(a, a));
+}
+
+/* Low-precision geocentric Sun and Moon vectors in ECEF (Meeus) plus GMST.
+ * Sub-arcminute accuracy is sufficient for satellite yaw, phase wind-up and
+ * millimetre-level IERS 2010 solid Earth tide displacements. */
+static void sun_moon_ecef(double time_gps, double sun[3], double moon[3], double *gmst_out) {
     int y, mo, d, h, mi;
     double sec;
     uduc_gps_to_calendar(time_gps, &y, &mo, &d, &h, &mi, &sec);
@@ -171,28 +180,117 @@ static void sun_ecef(double time_gps, double sun[3]) {
     double jd = floor(365.25 * (yy + 4716)) + floor(30.6001 * (mm + 1)) + day + B - 1524.5;
     double t = (jd - 2451545.0) / 36525.0;
     const double deg2rad = UDUC_PI / 180.0;
-    double mean_lon = (280.46646 + 36000.76983 * t + 0.0003032 * t * t) * deg2rad;
-    double anomaly = (357.52911 + 35999.05029 * t - 0.0001537 * t * t) * deg2rad;
-    double e = 0.016708634 - 0.000042037 * t - 0.0000001267 * t * t;
-    double eqc = ((1.914602 - 0.004817 * t - 0.000014 * t * t) * sin(anomaly) +
-                  (0.019993 - 0.000101 * t) * sin(2.0 * anomaly) + 0.000289 * sin(3.0 * anomaly)) *
-                 deg2rad;
-    double lam = mean_lon + eqc;
-    double radius =
-        149597870700.0 * 1.000001018 * (1.0 - e * e) / (1.0 + e * cos(anomaly + eqc));
     double obliq = (84381.406 - 46.836769 * t - 0.0001831 * t * t +
                     0.00200340 * t * t * t) *
                    deg2rad / 3600.0;
-    double x = radius * cos(lam);
-    double y_eq = radius * cos(obliq) * sin(lam);
-    double z_eq = radius * sin(obliq) * sin(lam);
     double gmst = (280.46061837 + 360.98564736629 * (jd - 2451545.0) + 0.000387933 * t * t -
                    t * t * t / 38710000.0) *
                   deg2rad;
     double c = cos(gmst), s = sin(gmst);
-    sun[0] = c * x + s * y_eq;
-    sun[1] = -s * x + c * y_eq;
-    sun[2] = z_eq;
+    double co = cos(obliq), so = sin(obliq);
+    if (gmst_out)
+        *gmst_out = gmst;
+
+    if (sun) {
+        double mean_lon = (280.46646 + 36000.76983 * t + 0.0003032 * t * t) * deg2rad;
+        double anomaly = (357.52911 + 35999.05029 * t - 0.0001537 * t * t) * deg2rad;
+        double e = 0.016708634 - 0.000042037 * t - 0.0000001267 * t * t;
+        double eqc =
+            ((1.914602 - 0.004817 * t - 0.000014 * t * t) * sin(anomaly) +
+             (0.019993 - 0.000101 * t) * sin(2.0 * anomaly) + 0.000289 * sin(3.0 * anomaly)) *
+            deg2rad;
+        double lam = mean_lon + eqc;
+        double radius =
+            149597870700.0 * 1.000001018 * (1.0 - e * e) / (1.0 + e * cos(anomaly + eqc));
+        double x = radius * cos(lam);
+        double y_eq = radius * co * sin(lam);
+        double z_eq = radius * so * sin(lam);
+        sun[0] = c * x + s * y_eq;
+        sun[1] = -s * x + c * y_eq;
+        sun[2] = z_eq;
+    }
+
+    if (moon) {
+        double L0 = (218.3164477 + 481267.88123421 * t) * deg2rad;
+        double D = (297.8501921 + 445267.1114034 * t) * deg2rad;
+        double M = (357.5291092 + 35999.0502909 * t) * deg2rad;
+        double Mp = (134.9633964 + 477198.8675055 * t) * deg2rad;
+        double F = (93.2720950 + 483202.0175233 * t) * deg2rad;
+        double lam_m = L0 + (6.288774 * sin(Mp) + 1.274027 * sin(2.0 * D - Mp) +
+                             0.658314 * sin(2.0 * D) + 0.213618 * sin(2.0 * Mp) -
+                             0.185116 * sin(M) - 0.114332 * sin(2.0 * F)) *
+                                deg2rad;
+        double beta_m = (5.128122 * sin(F) + 0.280602 * sin(Mp + F) +
+                         0.277693 * sin(Mp - F) + 0.173237 * sin(2.0 * D - F)) *
+                        deg2rad;
+        double r_m = 385000560.0 - 20905355.0 * cos(Mp) - 3699111.0 * cos(2.0 * D - Mp) -
+                     2955968.0 * cos(2.0 * D) - 569925.0 * cos(2.0 * Mp);
+        double cb = cos(beta_m), sb = sin(beta_m);
+        double clm = cos(lam_m), slm = sin(lam_m);
+        double mx = r_m * cb * clm;
+        double my = r_m * (cb * slm * co - sb * so);
+        double mz = r_m * (cb * slm * so + sb * co);
+        moon[0] = c * mx + s * my;
+        moon[1] = -s * mx + c * my;
+        moon[2] = mz;
+    }
+}
+
+static void sun_ecef(double time_gps, double sun[3]) {
+    sun_moon_ecef(time_gps, sun, NULL, NULL);
+}
+
+/* Degree-2 and degree-3 solar/lunar solid Earth tide displacement (IERS 2010
+ * step 1 + K1 radial step 2, tide-free convention matching IGS SINEX). */
+static void tide_planet(const double eu[3], const double rp[3], double gm_p, double lat,
+                        double lon, double dr[3]) {
+    const double gm_e = 3.986004415e14;
+    const double re = UDUC_WGS84_A;
+    const double h3 = 0.292, l3 = 0.015;
+    double r = norm3(rp);
+    if (!(r > 0.0)) {
+        dr[0] = dr[1] = dr[2] = 0.0;
+        return;
+    }
+    double ep[3] = {rp[0] / r, rp[1] / r, rp[2] / r};
+    double re2 = re * re;
+    double k2 = (gm_p / gm_e) * (re2 * re2) / (r * r * r);
+    double k3 = k2 * re / r;
+    double latp = asin(fmax(-1.0, fmin(1.0, ep[2])));
+    double lonp = atan2(ep[1], ep[0]);
+    double cosp = cos(latp), sinl = sin(lat), cosl = cos(lat);
+    double p = 0.5 * (3.0 * sinl * sinl - 1.0);
+    double h2 = 0.6078 - 0.0006 * p;
+    double l2 = 0.0847 + 0.0002 * p;
+    double a = dot3(ep, eu);
+    double dp = k2 * 3.0 * l2 * a;
+    double du = k2 * (h2 * (1.5 * a * a - 0.5) - 3.0 * l2 * a * a);
+    dp += k3 * l3 * (7.5 * a * a - 1.5);
+    du += k3 * (h3 * (2.5 * a * a * a - 1.5 * a) - l3 * (7.5 * a * a - 1.5) * a);
+    du += 0.75 * 0.0025 * k2 * sin(2.0 * latp) * sin(2.0 * lat) * sin(lon - lonp);
+    du += 0.75 * 0.0022 * k2 * cosp * cosp * cosl * cosl * sin(2.0 * (lon - lonp));
+    for (int i = 0; i < 3; ++i)
+        dr[i] = dp * ep[i] + du * eu[i];
+}
+
+static void solid_earth_tide_ecef(double time_gps, const double rec[3], double dr[3]) {
+    if (norm3(rec) < 1.0e6) {
+        dr[0] = dr[1] = dr[2] = 0.0;
+        return;
+    }
+    double lat, lon, height;
+    ecef_to_geodetic(rec, &lat, &lon, &height);
+    double R[3][3];
+    enu_matrix(lat, lon, R);
+    double eu[3] = {R[2][0], R[2][1], R[2][2]};
+    double sun[3], moon[3], gmst = 0.0;
+    sun_moon_ecef(time_gps, sun, moon, &gmst);
+    double dr_sun[3], dr_moon[3];
+    tide_planet(eu, sun, 1.3271244e20, lat, lon, dr_sun);
+    tide_planet(eu, moon, 4.902801e12, lat, lon, dr_moon);
+    double du_k1 = -0.012 * sin(2.0 * lat) * sin(gmst + lon);
+    for (int i = 0; i < 3; ++i)
+        dr[i] = dr_sun[i] + dr_moon[i] + du_k1 * eu[i];
 }
 
 /* Saastamoinen zenith delays with a standard atmosphere and a simple
@@ -503,6 +601,48 @@ static void apply_antenna_corrections(solver_t *s, double t_rx, const double rec
     (void)lon;
 }
 
+/* Carrier-phase wind-up correction (Wu et al. 1993), subtracted from phase_obs_m. */
+static void apply_phase_windup(solver_t *s, double t_rx, double R[3][3], const double rot[3],
+                               uduc_epoch_sat_t *sat, const sat_geom_t *geom) {
+    double ez[3], ey[3], ex[3], dir[3], sun[3];
+    double neg_rot[3] = {-rot[0], -rot[1], -rot[2]};
+    unit3(neg_rot, ez);
+    sun_ecef(t_rx, sun);
+    for (int i = 0; i < 3; ++i)
+        dir[i] = sun[i] - rot[i];
+    unit3(dir, dir);
+    cross3(ez, dir, ey);
+    unit3(ey, ey);
+    cross3(ey, ez, ex);
+
+    double ek[3] = {-geom->los[0], -geom->los[1], -geom->los[2]};
+    double exr[3] = {R[1][0], R[1][1], R[1][2]};     /* north */
+    double eyr[3] = {-R[0][0], -R[0][1], -R[0][2]};  /* west  */
+    double eks[3], ekr[3], ds[3], dr[3], drs[3];
+    cross3(ek, ey, eks);
+    cross3(ek, eyr, ekr);
+    double ek_ex = dot3(ek, ex);
+    double ek_exr = dot3(ek, exr);
+    for (int i = 0; i < 3; ++i) {
+        ds[i] = ex[i] - ek[i] * ek_ex - eks[i];
+        dr[i] = exr[i] - ek[i] * ek_exr + ekr[i];
+    }
+    double nds = norm3(ds), ndr = norm3(dr);
+    if (!(nds > 1.0e-9 && ndr > 1.0e-9))
+        return;
+    double cosp = fmax(-1.0, fmin(1.0, dot3(ds, dr) / (nds * ndr)));
+    double ph = acos(cosp) / (2.0 * UDUC_PI);
+    cross3(ds, dr, drs);
+    if (dot3(ek, drs) < 0.0)
+        ph = -ph;
+    double phw = ph + floor(s->sat_phw[sat->key] - ph + 0.5);
+    s->sat_phw[sat->key] = phw;
+    for (int ch = 0; ch < sat->nband; ++ch) {
+        if (sat->band[ch].has_phase)
+            sat->band[ch].phase_obs_m -= phw * sat->band[ch].lambda_m;
+    }
+}
+
 /* Light-time iteration using a receiver clock guess (seconds). */
 static int compute_geometry(solver_t *s, double t_rx, const double rec[3], double clock_guess_s,
                             uduc_epoch_sat_t *sat, sat_geom_t *geom) {
@@ -623,6 +763,7 @@ static int compute_geometry(solver_t *s, double t_rx, const double rec[3], doubl
     geom->wet_map = wet_map;
     geom->sin_el = sin_el;
     apply_antenna_corrections(s, t_rx, rec, lat, lon, R, rot, sat, geom);
+    apply_phase_windup(s, t_rx, R, rot, sat, geom);
     return 0;
 }
 
@@ -1391,15 +1532,15 @@ int uduc_solve(const uduc_config_t *cfg, FILE *output, uduc_summary_t *summary) 
                 } else if (type == UDUC_STATE_ZWD) {
                     double sig = cfg->zwd_process_sigma_mpsqrt * sqrt_dt;
                     uduc_filter_add_process_noise(&solver.filter, slot, sig * sig);
-                } else if (type == UDUC_STATE_IONO) {
-                    double sig = cfg->iono_process_sigma_mpsqrt * sqrt_dt;
-                    uduc_filter_add_process_noise(&solver.filter, slot, sig * sig);
                 }
             }
         }
 
-        double rec[3];
-        receiver_xyz(&solver, rec);
+        double rec_mean[3], dr_tide[3], rec[3];
+        receiver_xyz(&solver, rec_mean);
+        solid_earth_tide_ecef(t_rx, rec_mean, dr_tide);
+        for (int axis = 0; axis < 3; ++axis)
+            rec[axis] = rec_mean[axis] + dr_tide[axis];
         double clock_guess = estimate_clock_guess(&solver, t_rx, rec, sats, 1);
         memset(geom, 0, sizeof(geom));
         int n_geom = 0;
@@ -1424,6 +1565,25 @@ int uduc_solve(const uduc_config_t *cfg, FILE *output, uduc_summary_t *summary) 
             if (sat->nband > 1 && geom[key].has_gim_delay)
                 constrain_iono[sat->sys] = 1;
             ++n_geom;
+        }
+
+        /* Slant ionosphere process noise scaled by thin-shell mapping function. */
+        if (dt_epoch > 0.0) {
+            double sqrt_dt = sqrt(dt_epoch);
+            for (int a = 0; a < solver.filter.nactive; ++a) {
+                int slot = solver.filter.active[a];
+                if (solver.filter.info[slot].type != UDUC_STATE_IONO)
+                    continue;
+                int key = solver.filter.info[slot].key;
+                double mf = 1.0;
+                if (key >= 0 && key < UDUC_MAX_SATS && geom[key].valid) {
+                    double c = (6371.0 / (6371.0 + 450.0)) * cos(geom[key].elevation);
+                    double d = 1.0 - c * c;
+                    mf = d > 0.01 ? 1.0 / sqrt(d) : 10.0;
+                }
+                double sig = cfg->iono_process_sigma_mpsqrt * mf * sqrt_dt;
+                uduc_filter_add_process_noise(&solver.filter, slot, sig * sig);
+            }
         }
 
         double clock_prior_m = estimate_clock_refined(&solver, sats, geom, 1);
