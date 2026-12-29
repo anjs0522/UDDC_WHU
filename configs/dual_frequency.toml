@@ -22,7 +22,7 @@ glo_bands = 1 2     # GLONASS 的 1=G1、2=G2、3=G3。G1/G2 需要观测文件�
 
 # 电离层约束
 use_gim_iono = 1         # 1 允许使用 GIM 约束，0 关闭。gim 留空时为双频无 GIM 基线。
-gim_iono_sigma_m = 2.0   # 第一频点的斜向延迟约束标准差（m）。数值越小，约束越强。
+gim_iono_sigma_m = 1.0   # 天顶先验标准差（m），每条电离层弧段初始化时按映射函数 M(el) 缩放注入一次。
 
 # 可选参考坐标，用于计算 ENU 偏差和 RMS。两项都未提供时，结果的 ENU 列留空。
 snx = ""            # 例如 "../data/igs_reference.snx"。按 RINEX MARKER NAME 的前四字符匹配测站。

@@ -17,20 +17,27 @@ readable reference implementation and smoke-test vehicle.
   use the FDMA frequency-channel numbers from the RINEX header; G3 is CDMA.
 - Static 3-axis receiver position, epoch-wise white-noise receiver clock,
   per-system inter-system bias (ISB), a dedicated BDS-2/BDS-3 clock-datum
-  bias, zenith wet delay random walk, per-satellite slant ionosphere random
-  walk for multi-band processing, per-satellite/per-band metre ambiguities,
-  and receiver inter-frequency code biases.
+  bias, zenith wet delay random walk, elevation-scaled per-satellite slant
+  ionosphere random walk for multi-band processing, per-satellite/per-band
+  metre ambiguities, and receiver inter-frequency code biases.
 - SP3 orbits (10-point Lagrange interpolation), RINEX CLK satellite clocks
-  (linear interpolation), and OSB records from a Bias-SINEX file.
+  (linear interpolation), and OSB records from a Bias-SINEX file (with
+  automatic GPS broadcast TGD code-bias fallback when no OSB file is supplied).
 - Broadcast navigation reader/evaluator (RINEX 3 mixed GPS/GAL/BDS/GLO):
   satellite health screening (default on), optional broadcast orbit/clock
-  fallback when precise products are unavailable (default off), and retained
-  TGD/BGD/GLONASS frequency-number metadata.  BDS GEO PRNs 1..5 and 59..62 are
-  handled with the broadcast inclined-plane/Earth-rotation special case.
+  fallback when precise products are unavailable (default off), and GPS TGD
+  fallback when no Bias-SINEX OSB file is loaded.  BDS GEO PRNs 1..5 and
+  59..62 are handled with the broadcast inclined-plane/Earth-rotation special
+  case.
 - ANTEX satellite and receiver antenna PCO/PCV application on both code and
   phase, including receiver RINEX `ANTENNA: DELTA H/E/N` eccentricity.
+- IERS 2010 degree-2/degree-3 solar and lunar solid Earth tide displacement
+  (plus K1 radial correction in the tide-free convention matching IGS SINEX)
+  and carrier-phase wind-up correction (Wu et al. 1993).
 - IONEX/GIM slant delays for direct single-frequency correction and optional
-  epoch-wise constraints on dual- or multi-frequency ionosphere states.
+  single-epoch mapping-function-scaled prior constraints on dual- or
+  multi-frequency ionosphere states (applied once per satellite ionospheric arc
+  initialization or post-gap reset).
 - LLI, signal-identity/gap resets, geometry-free (GF) phase jumps for
   dual/multi-frequency arcs, and Doppler/time-differenced carrier phase
   (TDCP) residual checks across all configured bands.
@@ -53,7 +60,8 @@ L_{r,j}^s = rho + T + c(dt_r - dt^s) - gamma_j I_r^s + B_{r,j}^s
 where
 
 - `rho` is the geometric range from the light-time/rotated satellite position
-  to the receiver.
+  to the instantaneous tide-displaced receiver position (`rec + dr_tide`, so
+  the estimated receiver coordinates remain in the tide-free IGS SINEX frame).
 - `T = m_h(el) ZHD + m_w(el) ZWD`; the hydrostatic delay is Saastamoinen and
   the wet delay uses a simple elevation mapping with an estimated `ZWD`.
 - `c dt^s` is the satellite clock.  For precise CLK products it is the
@@ -81,16 +89,24 @@ where
   observations before they enter the filter, which is equivalent to adding
   `A_{r,j}^s` to the geometric model as written above.
 - Code and phase OSB values (in metres) are subtracted from the raw
-  code/phase observations before entering the filter.
+  code/phase observations before entering the filter.  When no Bias-SINEX OSB
+  file is supplied (`n_osb == 0`), GPS pseudoranges automatically fall back to
+  broadcast `TGD` scaled by `(f_1 / f_j)^2 * c * TGD`.
+- Carrier-phase wind-up (`phw * lambda_j`, in metres) is subtracted from the
+  phase observations per satellite and band using continuous cycle tracking.
 
 With one configured band, the filter uses code minus the GIM slant delay and
 carrier phase plus the same delay. There is no estimated ionosphere state.
 Satellites without a usable GIM delay are omitted.
 
-With multiple bands, the filter estimates slant ionosphere as a random walk.
-A covered GIM adds one slant-delay measurement per satellite and epoch with
-standard deviation `gim_iono_sigma_m`. When the product does not cover an
-epoch, the raw observations still update the filter.
+With multiple bands, the filter estimates slant ionosphere as a random walk
+with elevation-dependent process noise `iono_process_sigma_mpsqrt * M(el) * sqrt(dt)`,
+where `M(el)` is the thin-shell mapping function (`R_e = 6371 km`, `H = 450 km`).
+A covered GIM adds one prior slant-delay measurement per satellite ionospheric
+arc at initialization (or after a gap/slip reset) with mapping-function-scaled
+standard deviation `gim_iono_sigma_m * M(el)`, avoiding repeated injection of
+correlated global GIM biases across later epochs. When the product does not
+cover an epoch, the raw observations still update the filter.
 
 Observation weights are `sigma^2 / sin(el)^2` (with a minimum sine clamp);
 BDS observations use an additional factor of 2 in sigma.  No elevation mask
@@ -183,9 +199,9 @@ can legitimately create a new arc.
   satellite at that epoch; a missing record (`-1`) is not treated as a
   rejection so precise products remain usable.  The optional broadcast
   fallback (`nav_fallback = 1`) supplies orbit/clock only for satellites
-  lacking a complete precise SP3+CLK pair.  TGD/BGD and the GLONASS frequency
-  number are retained in the parsed records but are not applied as code
-  biases (OSB remains the bias source).
+  lacking a complete precise SP3+CLK pair.  When no Bias-SINEX OSB file is loaded, GPS broadcast `TGD` is automatically
+  applied to GPS pseudoranges as `(f_1 / f_j)^2 * c * TGD`; when an OSB file
+  is supplied, Bias-SINEX OSB takes precedence.
 - **ANTEX (ATX)**: satellite and receiver antenna entries with validity
   intervals and open-ended validity, frequency blocks, PCO (mm converted to
   m), and NOAZI or azimuth-dependent PCV grids (bilinear interpolation with
@@ -200,9 +216,13 @@ can legitimately create a new arc.
   PCO/PCV are applied equally to code and phase.  Missing satellite or
   receiver frequency calibrations use zero correction by default
   (`atx_missing_zero = 1`) and are counted/warned; `atx_missing_zero = 0`
-  drops the affected band instead.  Unlike LOONG, this prototype applies PCV
-  to code as well as phase (GAMP/RTKLIB-like), evaluates satellite attitude at
-  the reception epoch/frame, and does not model phase windup.
+  drops the affected band instead.  Unlike LOONG, this prototype applies PCV to code as well as phase
+  (GAMP/RTKLIB-like) and evaluates satellite attitude at the reception
+  epoch/frame.
+- **Solid Earth tide & phase wind-up**: IERS 2010 degree-2/degree-3 solar and
+  lunar solid Earth tide displacements plus K1 radial correction (tide-free
+  convention matching IGS SINEX), and continuous carrier-phase wind-up
+  correction (Wu et al. 1993) on all carrier-phase observations.
 - **GIM / IONEX**: fixed-column IONEX parser for TEC maps (2D or 3D grids,
   `9999` missing values, exponent scaling, RMS maps skipped) and a
   single-layer thin-shell slant delay at the first grid height.  Latitude/longitude bilinear interpolation clamps at grid edges,
@@ -216,7 +236,7 @@ can legitimately create a new arc.
 - **Atmosphere**: Saastamoinen hydrostatic zenith delay and a simple wet
   mapping function; the ZWD state is initialized from `zwd_guess_m` with
   `zwd_init_sigma_m` and random-walk process noise.
-- **Not modelled**: phase windup, solid Earth/ocean/pole tides, second-order
+- **Not modelled**: ocean tide loading, pole tides, second-order
   ionospheric terms, relativistic light deflection, tropospheric gradients,
   and GLONASS receiver ICB.  QZSS, IRNSS/NavIC and SBAS are not supported.
   Signal frequencies and code/phase pair priorities are listed in
@@ -284,7 +304,7 @@ Common keys:
 | `require_code_osb`, `verbose` | `0`, `1` | OSB requirement and verbosity |
 | `use_atx`, `atx_missing_zero` | `1`, `1` | apply ATX PCO/PCV; zero-fill missing frequency (0 = drop band) |
 | `nav_health_check`, `nav_fallback` | `1`, `0` | reject broadcast-unhealthy satellites; allow broadcast orbit/clock fallback |
-| `use_gim_iono`, `gim_iono_sigma_m` | `1`, `2.0` | enable GIM and set the multi-band slant-delay constraint standard deviation (m) |
+| `use_gim_iono`, `gim_iono_sigma_m` | `1`, `1.0` | enable GIM and set the zenith prior standard deviation (m), scaled by thin-shell `M(el)` once per ionospheric arc |
 
 Verbosity: `verbose = 1` prints epoch summaries and the `Aux:` diagnostic line
 (`nav_health_rejected`, `nav_fallback_sat_epochs`, `atx_sat_match`,
@@ -323,7 +343,8 @@ cmake --build build
 The [single-frequency configuration](configs/single_frequency.toml) requires
 IONEX for direct correction. The [dual-frequency configuration](configs/dual_frequency.toml)
 uses the unconstrained baseline with `gim = ""`. Set `gim` to an existing IONEX path
-and `use_gim_iono = 1` for epoch-wise constraints. Both files contain example
+and `use_gim_iono = 1` to apply single-epoch mapping-function-scaled GIM priors
+at each satellite ionospheric arc initialization. Both files contain example
 values and comments. Supply your own input files at the paths you configure.
 
 Options: `--print-config` prints the resolved paths/options, `--quiet` sets
