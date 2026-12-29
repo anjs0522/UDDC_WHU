@@ -548,3 +548,13 @@ int uduc_nav_health(const uduc_products_t *products, int key, double time_gps) {
         return -1;
     return e->health;
 }
+
+int uduc_nav_tgd(const uduc_products_t *products, int key, double time_gps, double *tgd_s) {
+    if (!tgd_s)
+        return -1;
+    const uduc_eph_t *e = select_eph(products, key, time_gps);
+    if (!e || !isfinite(e->tgd[0]))
+        return -1;
+    *tgd_s = e->tgd[0];
+    return 0;
+}

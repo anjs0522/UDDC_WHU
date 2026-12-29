@@ -54,6 +54,7 @@ typedef struct {
     double last_time;
     int iono_seen[UDUC_MAX_SATS];
     double iono_time[UDUC_MAX_SATS];
+    int iono_need_gim[UDUC_MAX_SATS]; /* apply GIM prior once per iono arc */
     double sat_phw[UDUC_MAX_SATS]; /* continuous phase wind-up per satellite, cycles */
     int code_rows;
     int phase_rows;
@@ -764,6 +765,19 @@ static int compute_geometry(solver_t *s, double t_rx, const double rec[3], doubl
     geom->sin_el = sin_el;
     apply_antenna_corrections(s, t_rx, rec, lat, lon, R, rot, sat, geom);
     apply_phase_windup(s, t_rx, R, rot, sat, geom);
+    if (sat->sys == UDUC_SYS_GPS && s->products && s->products->n_osb == 0) {
+        double tgd_s = 0.0;
+        if (uduc_nav_tgd(s->products, sat->key, t_rx, &tgd_s) == 0) {
+            const double f1_hz = 1575.42e6;
+            for (int ch = 0; ch < sat->nband; ++ch) {
+                uduc_raw_band_t *b = &sat->band[ch];
+                if (b->has_code && b->freq_hz > 0.0) {
+                    double scale = (f1_hz / b->freq_hz) * (f1_hz / b->freq_hz);
+                    b->code_obs_m -= scale * UDUC_C * tgd_s;
+                }
+            }
+        }
+    }
     return 0;
 }
 
@@ -1130,6 +1144,7 @@ static int sync_iono(solver_t *s, double t_rx, const uduc_epoch_sat_t *sat) {
         mean = s->filter.x[slot];
     }
     uduc_filter_activate(&s->filter, slot, mean, var);
+    s->iono_need_gim[key] = 1;
     return 0;
 }
 
@@ -1666,16 +1681,22 @@ int uduc_solve(const uduc_config_t *cfg, FILE *output, uduc_summary_t *summary) 
             }
             if (rows_accepted > 0)
                 ++n_sat_used;
-            if (rows_accepted > 0 && sat->nband > 1 && geom[key].has_gim_delay) {
+            if (rows_accepted > 0 && sat->nband > 1 && geom[key].has_gim_delay &&
+                solver.iono_need_gim[key]) {
                 int slot = solver.filter.slot_ion[key];
                 double h = 1.0;
                 double residual = geom[key].gim_delay_m - prior_state(&solver, slot);
-                double sigma = cfg->gim_iono_sigma_m;
+                double c = (6371.0 / (6371.0 + 450.0)) * cos(geom[key].elevation);
+                double d = 1.0 - c * c;
+                double mf = d > 0.01 ? 1.0 / sqrt(d) : 10.0;
+                double sigma = cfg->gim_iono_sigma_m * mf;
                 if (uduc_filter_update_row(&solver.filter, &slot, &h, 1, residual,
-                                           sigma * sigma, cfg->gate_sigma))
+                                           sigma * sigma, cfg->gate_sigma)) {
                     ++solver.gim_constraints;
-                else
+                    solver.iono_need_gim[key] = 0;
+                } else {
                     ++solver.gim_rejected;
+                }
             }
         }
         uduc_filter_commit(&solver.filter);

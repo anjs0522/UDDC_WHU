@@ -349,7 +349,7 @@ void uduc_config_defaults(uduc_config_t *cfg) {
     cfg->nav_health_check = 1;
     cfg->nav_fallback = 0;
     cfg->use_gim_iono = 1;
-    cfg->gim_iono_sigma_m = 2.0;
+    cfg->gim_iono_sigma_m = 1.0;
     cfg->verbose = 1;
 }
 

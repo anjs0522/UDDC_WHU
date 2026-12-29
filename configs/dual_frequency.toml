@@ -35,16 +35,16 @@ verbose = 1         # 0 静默，1 历元摘要，2 逐观测残差，3 加印�
 
 # 进阶设置。示例值均为程序默认值，去掉行首 # 可修改。
 # code_sigma_m = 0.6                 # 伪距观测标准差（m）。
-# phase_sigma_m = 0.01               # 载波相位观测标准差（m）。
+# phase_sigma_m = 0.003              # 载波相位观测标准差（m）。
 # pos_sigma_m = 30.0                 # 接收机初始位置标准差（m）。
 # clock_sigma_m = 100.0              # 单历元接收机钟差标准差（m）。
 # isb_init_sigma_m = 10.0            # 星座间偏差初始标准差（m）。
 # isb_process_sigma_mpsqrt = 0.01    # 星座间偏差随机游走强度（m/√s）。
 # zwd_guess_m = 0.15                 # 天顶湿延迟初值（m）。
 # zwd_init_sigma_m = 0.5             # 天顶湿延迟初始标准差（m）。
-# zwd_process_sigma_mpsqrt = 0.005   # 天顶湿延迟随机游走强度（m/√s）。
+# zwd_process_sigma_mpsqrt = 0.0001  # 天顶湿延迟随机游走强度（m/√s）。
 # iono_init_sigma_m = 10.0           # 斜向电离层延迟状态初始标准差（m）。
-# iono_process_sigma_mpsqrt = 0.1    # 斜向电离层延迟随机游走强度（m/√s）。
+# iono_process_sigma_mpsqrt = 0.005  # 斜向电离层延迟随机游走强度（m/√s，按映射函数缩放）。
 # amb_init_sigma_m = 30.0            # 载波浮点模糊度初始标准差（m）。
 # ifb_init_sigma_m = 100.0           # 接收机频间码偏差初始标准差（m）。
 # bds_delta_init_sigma_m = 30.0      # BDS-2 相对钟差偏差初始标准差（m）。

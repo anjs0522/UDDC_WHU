@@ -354,6 +354,7 @@ int uduc_nav_orbit_vel(const uduc_products_t *products, int key, double time_gps
 int uduc_nav_clock(const uduc_products_t *products, int key, double time_gps, double *clock_s);
 /* Returns -1 if no ephemeris is available, 0 if healthy, >0 if unhealthy. */
 int uduc_nav_health(const uduc_products_t *products, int key, double time_gps);
+int uduc_nav_tgd(const uduc_products_t *products, int key, double time_gps, double *tgd_s);
 
 /* ANTEX selection and evaluation. */
 const uduc_antex_entry_t *uduc_antex_select_satellite(const uduc_products_t *products, int key,
