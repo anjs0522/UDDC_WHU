@@ -1,0 +1,8 @@
+# Local experiment outputs and temporary files
+experiment_results/
+__pycache__/
+*.pyc
+*.log
+*.tmp
+.DS_Store
+Thumbs.db
