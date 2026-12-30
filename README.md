@@ -110,8 +110,10 @@ cover an epoch, the raw observations still update the filter.
 
 Observation weights are `sigma^2 / sin(el)^2` (with a minimum sine clamp);
 BDS observations use an additional factor of 2 in sigma.  No elevation mask
-below `min_elev_deg` (default 7 deg) is accepted.  Data gating is available
-through `gate_sigma` but is disabled by default (`0`).
+below `min_elev_deg` (default 7 deg) is accepted.  A built-in 50 m gross
+innovation guard rejects extreme millisecond receiver jumps or anomalous
+satellite clocks automatically; tighter statistical data gating is available
+through `gate_sigma` (disabled by default, `0`).
 
 ### BDS clock datum handling
 

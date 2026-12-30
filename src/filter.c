@@ -157,6 +157,11 @@ int uduc_filter_update_row(uduc_filter_t *filter, const int *h_slot, const doubl
         return 0;
     if (gate_sigma > 0.0 && fabs(innovation) > gate_sigma * sqrt(s))
         return 0;
+    /* Gross-outlier guard: reject physically impossible innovations (> 50 m,
+     * e.g. millisecond receiver jumps or anomalous satellite clocks) even when
+     * tight statistical gating (gate_sigma) is disabled. */
+    if (fabs(innovation) > 50.0)
+        return 0;
 
     for (int a = 0; a < filter->nactive; ++a) {
         int i = filter->active[a];
