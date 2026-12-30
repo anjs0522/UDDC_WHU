@@ -6,3 +6,17 @@ __pycache__/
 *.tmp
 .DS_Store
 Thumbs.db
+
+# CMake / Ninja build intermediates (keep prebuilt binaries)
+build/windows/*
+!build/windows/uduc.exe
+build/linux/*
+!build/linux/uduc
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+build.ninja
+.ninja_deps
+.ninja_log
+*.obj
+*.o
